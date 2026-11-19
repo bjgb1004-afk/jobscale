@@ -367,3 +367,10 @@ footer { max-width: 640px; margin: 2rem auto 0; padding: 0 1rem; text-align: cen
 .check-label { display: flex; align-items: center; gap: 0.45rem; font-size: 0.9rem; font-weight: 600; cursor: pointer; }
 .check-label input { width: 1.05rem; height: 1.05rem; accent-color: var(--accent); }
 .option-row .hint { padding-top: 0.25rem; font-size: 0.78rem; line-height: 1.45; }
+
+/* 별점 안내 카드 */
+.rate-card { margin-top: 1rem; padding: 0.8rem 0.9rem; border: 1px solid var(--accent); border-radius: 10px; }
+.rate-card p { margin: 0 0 0.6rem; font-size: 0.88rem; line-height: 1.45; }
+.rate-actions { display: flex; gap: 0.5rem; }
+.rate-actions a, .rate-actions button { font-size: 0.82rem; padding: 0.5rem 0.8rem; border-radius: 8px; border: 1px solid var(--accent); background: transparent; color: var(--accent); font-weight: 700; text-decoration: none; cursor: pointer; }
+.rate-actions a { background: var(--accent); color: #fff; }

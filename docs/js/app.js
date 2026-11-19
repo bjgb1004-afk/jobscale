@@ -11,7 +11,8 @@
     limits: 'jobscale.limits',
     targets: 'jobscale.targets',
     feedSido: 'jobscale.feedSido',
-    includeCommute: 'jobscale.includeCommute'
+    includeCommute: 'jobscale.includeCommute',
+    rateAsked: 'jobscale.rateAsked'
   };
 
   var TEMPLATES = {
@@ -199,13 +200,38 @@
 
     if (result.ranked.length === 1) html += '<p class="hint">' + t('home.oneJobHint') + '</p>';
     html += renderRejectedList(result.rejected);
-    listEl.innerHTML = '<ul class="job-cards">' + html + '</ul>';
+    listEl.innerHTML = '<ul class="job-cards">' + html + '</ul>' + renderRatePrompt();
+    bindRatePrompt(listEl);
 
     var explain = JobScore.explainData(result.ranked, state.weights);
     explainEl.textContent = buildExplainSentence(explain);
 
     bindCardOpen(listEl);
     bindDeleteButtons(listEl, renderHome);
+  }
+
+  // 별점 안내 — 공고 3개 이상 비교해 본 사람에게 평생 한 번, 비모달 카드로만 묻는다.
+  // 웹앱(TWA)이라 구글 인앱 리뷰 창을 못 쓰므로 스토어 페이지로 보낸다.
+  // 정책: 보상 없음, 별점 높을 사람만 고르지 않음, 누르든 닫든 다시 묻지 않음.
+  var PLAY_URL = 'https://play.google.com/store/apps/details?id=io.github.bjgb1004_afk.jobscore';
+  function rateAsked() {
+    try { return localStorage.getItem(STORAGE_KEYS.rateAsked) === '1'; } catch (e) { return true; }
+  }
+  function markRateAsked() {
+    try { localStorage.setItem(STORAGE_KEYS.rateAsked, '1'); } catch (e) {}
+  }
+  function renderRatePrompt() {
+    if (state.viewOnly || state.jobs.length < 3 || rateAsked()) return '';
+    return '<div class="rate-card" id="rate-card"><p>' + t('rate.prompt') + '</p>' +
+      '<div class="rate-actions"><a id="rate-card-go" href="' + PLAY_URL + '" target="_blank" rel="noopener">' + t('rate.link') + '</a>' +
+      '<button type="button" id="rate-card-later">' + t('rate.later') + '</button></div></div>';
+  }
+  function bindRatePrompt(container) {
+    var card = container.querySelector('#rate-card');
+    if (!card) return;
+    function done() { markRateAsked(); card.remove(); }
+    container.querySelector('#rate-card-go').addEventListener('click', done);
+    container.querySelector('#rate-card-later').addEventListener('click', done);
   }
 
   // 카드를 누르면 수정 화면. 전부 탈락한 경우에도 붙여야 한다 — 안 그러면 조건에 걸린 공고를

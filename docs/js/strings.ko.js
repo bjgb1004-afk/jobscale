@@ -201,6 +201,9 @@ var STRINGS_KO = {
   'backup.importError': '백업 파일을 읽을 수 없습니다.',
 
   'share.link': '결과 링크 공유',
+  'rate.link': '⭐ 별점 남기기',
+  'rate.prompt': '순위가 도움이 됐다면 별점 하나 부탁드려요. 다음 개선에 큰 힘이 됩니다.',
+  'rate.later': '나중에',
   'share.copied': '링크가 복사되었습니다.',
   'share.viewOnly': '공유받은 결과입니다 (읽기 전용)',
   'share.overwriteConfirm': '지금 수정하면 원래 내 데이터가 이 공유 결과로 덮어써집니다. 계속할까요?',
