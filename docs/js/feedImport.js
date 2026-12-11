@@ -38,8 +38,37 @@
     return Math.round(incomeWon / 12 / 10000);
   }
 
-  function buildJob(item, id) {
+  /**
+   * 공고 카드용 실질시급 추정. 근무시간이 공고에 없어 '주 40시간 = 월 209시간'(주휴 포함 월 환산)으로 가정한다.
+   * 통근은 왕복 분 × 주 5일로 월 시간에 더한다. 급여 미기재·무급이면 null.
+   * (score.js의 표준 근무시간 계산과는 기준이 다르다 — 비교표는 휴게를 뺀 실근무시간 기준.)
+   */
+  var STD_MONTH_HOURS = 209;
+  var COMMUTE_DAYS_PER_MONTH = 5 * 4.345;
+
+  // 연 2,500만원 미만은 전일제 최저임금에도 못 미치므로 시간제로 보고 추정하지 않는다
+  // (주 40시간 가정이 틀려 시급이 터무니없이 낮게 나온다).
+  var FULLTIME_MIN_INCOME = 25000000;
+
+  function estimateWage(item, roundTripMin) {
+    var income = item && item.incomeWon;
+    if (typeof income !== 'number' || !isFinite(income) || income < FULLTIME_MIN_INCOME) return null;
+    var min = Number(roundTripMin);
+    if (!isFinite(min) || min < 0) min = 0;
+    var monthly = income / 12;
+    var commuteHours = (min / 60) * COMMUTE_DAYS_PER_MONTH;
+    return {
+      monthlyWon: monthly,
+      nominalWon: monthly / STD_MONTH_HOURS,
+      realWon: monthly / (STD_MONTH_HOURS + commuteHours),
+      commuteMin: min
+    };
+  }
+
+  function buildJob(item, id, opts) {
     var amount = monthlyManWon(item.incomeWon);
+    var oneWay = opts && typeof opts.commuteOneWayMin === 'number' && isFinite(opts.commuteOneWayMin) && opts.commuteOneWayMin >= 0
+      ? Math.round(opts.commuteOneWayMin) : DEFAULTS.commuteMin;
     var needsCheck = ['hours'];                 // 근무시간·통근은 공고에 아예 없다
     if (amount === 0) needsCheck.unshift('pay'); // 급여를 못 넣은 경우만 급여도 확인 대상
     return {
@@ -49,7 +78,7 @@
       start: DEFAULTS.start,
       end: DEFAULTS.end,
       daysPerWeek: DEFAULTS.daysPerWeek,
-      commuteMin: DEFAULTS.commuteMin,
+      commuteMin: oneWay,
       breakMin: DEFAULTS.breakMin,
       intensity: DEFAULTS.intensity,
       employmentType: item.emp === 'regular' ? 'regular' : 'contract',
@@ -83,6 +112,8 @@
   return {
     buildJob: buildJob,
     monthlyManWon: monthlyManWon,
+    estimateWage: estimateWage,
+    STD_MONTH_HOURS: STD_MONTH_HOURS,
     buildName: buildName,
     daysLeft: daysLeft,
     todayKST: todayKST,

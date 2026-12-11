@@ -11,6 +11,8 @@
     limits: 'jobscale.limits',
     targets: 'jobscale.targets',
     feedSido: 'jobscale.feedSido',
+    feedCommute: 'jobscale.feedCommute',
+    feedLanded: 'jobscale.feedLanded',
     includeCommute: 'jobscale.includeCommute',
     rateAsked: 'jobscale.rateAsked'
   };
@@ -30,6 +32,18 @@
   };
 
   function clone(obj) { return Array.isArray(obj) ? obj.slice() : Object.assign({}, obj); }
+
+  // 왕복 통근시간(분). 저장값이 없거나 깨졌으면 60분. load()는 숫자 기본값을 {}로 복제해 버리므로 여기서 거른다.
+  function normCommute(v) {
+    var n = typeof v === 'number' ? v : NaN;
+    if (!isFinite(n) || n < 0) return 60;
+    return Math.min(300, Math.round(n));
+  }
+
+  // 기기별 보기 설정은 공유 열람 중이어도 '내 데이터 덮어쓰기' 확인을 띄우면 안 되므로 persist()를 거치지 않는다.
+  function savePref(key, value) {
+    try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {}
+  }
 
   function load(key, fallback) {
     try {
@@ -62,6 +76,7 @@
     // 출퇴근 시간을 일한 시간으로 칠지 — 이 앱의 기본 관점은 '친다'지만 끌 수 있다.
     includeCommute: load(STORAGE_KEYS.includeCommute, true) !== false,
     feedSido: load(STORAGE_KEYS.feedSido, null), // 마지막에 고른 지역을 기억한다
+    feedCommute: normCommute(load(STORAGE_KEYS.feedCommute, 60)), // 왕복 분. 공고 카드 실질시급 계산용
     feed: null,      // data/jobs.json 내용 (한 번만 받아서 재사용)
     feedState: 'idle' // idle | loading | error
   };
@@ -566,6 +581,7 @@
       var added = !!jobBySourceUrl(it.url);
       if (added) anyAdded = true;
       var incomeNote = it.incomeBound === 'min' ? t('feed.incomeMin') : it.incomeBound === 'max' ? t('feed.incomeMax') : '';
+      var wageHtml = feedWageHtml(it);
       var action = it.incomeWon === 0
         ? '<span class="feed-unpaid">' + t('feed.unpaid') + '</span>'   // 무급은 점수로 견줄 게 없다
         : '<button type="button" class="feed-add-btn" data-feed-id="' + escapeHtml(it.id) + '"' +
@@ -580,27 +596,77 @@
         '<p class="feed-meta">' + escapeHtml([it.jobType, it.field].filter(Boolean).join(' · ')) + '</p>' +
         '<p class="feed-income">' + escapeHtml(it.income || '') +
           (incomeNote ? ' <span class="feed-income-note">(' + incomeNote + ')</span>' : '') + '</p>' +
+        wageHtml +
         '<div class="feed-actions">' +
           (it.url ? '<a class="job-source-link" href="' + escapeHtml(it.url) + '" target="_blank" rel="noopener">' + t('home.viewSource') + '</a>' : '') +
-          action +
+          '<span class="feed-btns">' +
+            (wageHtml ? '<button type="button" class="feed-share-btn" data-feed-share="' + escapeHtml(it.id) + '">' + t('feed.share') + '</button>' : '') +
+            action +
+          '</span>' +
         '</div>' +
         '</li>';
     }).join('');
 
     listEl.innerHTML = '<p class="hint">' + t('feed.count', { count: items.length }) + '</p>' +
+      '<p class="hint">' + t('feed.wageAssume') + '</p>' +
       '<ul class="feed-cards">' + html + '</ul>' +
       (anyAdded ? '<p class="hint">' + t('feed.addedToast') + '</p>' : '');
 
     listEl.querySelectorAll('.feed-add-btn').forEach(function (btn) {
       btn.addEventListener('click', function () { addFromFeed(btn.getAttribute('data-feed-id')); });
     });
+    listEl.querySelectorAll('.feed-share-btn').forEach(function (btn) {
+      btn.addEventListener('click', function () { shareFeedItem(btn.getAttribute('data-feed-share')); });
+    });
+  }
+
+  // 카드에 보여줄 실질시급. 급여 미기재·무급이면 빈 문자열(→ 공유 버튼도 안 나옴).
+  function wageLabelFor(it, est) {
+    var key = it.incomeBound === 'min' ? 'feed.wageRealMin' : it.incomeBound === 'max' ? 'feed.wageRealMax' : 'feed.wageReal';
+    return t(key, { won: Math.round(est.realWon).toLocaleString() });
+  }
+
+  function feedWageHtml(it) {
+    var est = FeedImport.estimateWage(it, state.feedCommute);
+    if (!est) return '';
+    var basis = state.feedCommute > 0
+      ? t('feed.wageBasis', { nominal: Math.round(est.nominalWon).toLocaleString(), min: state.feedCommute })
+      : t('feed.wageBasisNoCommute', { nominal: Math.round(est.nominalWon).toLocaleString() });
+    return '<p class="feed-wage">' + wageLabelFor(it, est) + '</p>' +
+           '<p class="feed-wage-basis">' + escapeHtml(basis) + '</p>';
+  }
+
+  // ---------- 공고 한 건 공유 (결과 문구 + Play 링크) ----------
+  // referrer의 utm은 Play Console 획득 보고서에서 '공유로 설치된 수'를 가려내려는 것. 개인정보는 싣지 않는다.
+  var SHARE_URL = PLAY_URL + '&referrer=' + encodeURIComponent('utm_source=app_share&utm_medium=feed_card&utm_campaign=wage_card');
+
+  function shareFeedItem(id) {
+    var it = ((state.feed && state.feed.items) || []).filter(function (i) { return i.id === id; })[0];
+    var est = it && FeedImport.estimateWage(it, state.feedCommute);
+    if (!it || !est) return;
+    var text = t('feed.shareText', {
+      org: it.org && (it.title || '').indexOf(it.org) !== 0 ? it.org + ' ' : '', // 제목이 기관명으로 시작하면 중복이라 뺀다
+      title: it.title || '',
+      income: it.income || '',
+      wage: wageLabelFor(it, est),
+      commute: state.feedCommute > 0 ? t('feed.shareCommute', { min: state.feedCommute }) : ''
+    });
+    var msgEl = document.getElementById('feed-share-msg');
+    if (msgEl) msgEl.textContent = '';
+    if (navigator.share) {
+      navigator.share({ text: text, url: SHARE_URL }).catch(function () {});
+    } else if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text + '\n' + SHARE_URL).then(function () {
+        if (msgEl) msgEl.textContent = t('feed.shareCopied');
+      }).catch(function () {});
+    }
   }
 
   // 등록 폼을 거치지 않으므로, 폼이 보장하던 유효성을 feedImport.js가 대신 지킨다.
   function addFromFeed(id) {
     var item = ((state.feed && state.feed.items) || []).filter(function (i) { return i.id === id; })[0];
     if (!item || jobBySourceUrl(item.url)) return;
-    state.jobs.push(FeedImport.buildJob(item, uid()));
+    state.jobs.push(FeedImport.buildJob(item, uid(), { commuteOneWayMin: state.feedCommute / 2 }));
     persistJobs();
     renderFeed();
   }
@@ -779,6 +845,17 @@
   }
 
   // ---------- 초기화 ----------
+  // 저장된 공고가 하나도 없는 첫 실행은 빈 홈 대신 '공고 찾기'(바로 결과가 보임)로 시작한다. 한 번만.
+  // 공유 링크로 열었거나 다른 앱에서 공유받아 폼이 열린 경우엔 건드리지 않는다.
+  function maybeLandOnFeed() {
+    var params = new URLSearchParams(location.search);
+    var incoming = params.has('title') || params.has('text') || params.has('url');
+    if (state.viewOnly || incoming || state.jobs.length > 0) return;
+    try { if (localStorage.getItem(STORAGE_KEYS.feedLanded) === '1') return; } catch (e) { return; }
+    try { localStorage.setItem(STORAGE_KEYS.feedLanded, '1'); } catch (e) {}
+    showView('feed');
+  }
+
   function populateSelect(id, values, prefix) {
     var sel = document.getElementById(id);
     sel.innerHTML = values.map(function (v) { return '<option value="' + v + '">' + t(prefix + v) + '</option>'; }).join('');
@@ -837,8 +914,17 @@
     });
     document.getElementById('share-btn').addEventListener('click', shareResult);
 
+    var commuteInput = document.getElementById('feed-commute');
+    commuteInput.value = String(state.feedCommute);
+    commuteInput.addEventListener('input', function () {
+      state.feedCommute = commuteInput.value === '' ? 0 : normCommute(Number(commuteInput.value));
+      savePref(STORAGE_KEYS.feedCommute, state.feedCommute);
+      if (state.feed) renderFeed();
+    });
+
     showView('home');
     handleIncomingShare();
+    maybeLandOnFeed();
     window.addEventListener('popstate', function (e) {
       showView((e.state && e.state.view) || 'home', true);
     });

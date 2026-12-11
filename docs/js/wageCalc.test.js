@@ -36,12 +36,18 @@ function approx(actual, expected, eps, msg) {
 
 // ---------- 2. 4대보험 — 월급 300만원 기준 ----------
 (function testInsurance() {
-  var ins = W.insuranceDeduction(3000000);
-  approx(ins.nationalPension, 135000, 1, '국민연금');
-  approx(ins.healthInsurance, 106350, 1, '건강보험');
-  approx(ins.longTermCare, 106350 * 0.1295, 1, '장기요양보험');
-  approx(ins.employmentInsurance, 27000, 1, '고용보험');
-  console.log('OK 2: 4대보험 공식 일치');
+  // 날짜에 따라 기본 요율이 바뀌므로 연도를 명시해 검증한다.
+  var ins = W.insuranceDeduction(3000000, W.ratesFor(2026));
+  approx(ins.nationalPension, 142500, 1, '국민연금 4.75%');
+  approx(ins.healthInsurance, 107850, 1, '건강보험 3.595%');
+  approx(ins.longTermCare, 107850 * 0.1314, 1, '장기요양보험 13.14%');
+  approx(ins.employmentInsurance, 27000, 1, '고용보험 0.9%');
+  var ins27 = W.insuranceDeduction(3000000, W.ratesFor(2027));
+  approx(ins27.nationalPension, 150000, 1, '2027 국민연금 5%');
+  approx(ins27.longTermCare, 107850 * 0.139, 1, '2027 장기요양 13.90%');
+  assert.strictEqual(W.ratesFor(2030), W.ratesFor(2027), '값이 없는 먼 미래 연도는 가장 최근 요율');
+  assert.strictEqual(W.ratesFor(2020), W.ratesFor(2026), '값이 없는 과거 연도는 가장 오래된 요율');
+  console.log('OK 2: 4대보험 연도별 요율 일치');
 })();
 
 // ---------- 3. 소득세 — 월급 300만원, 부양가족 1명(본인만) 기준, 손계산 비교 ----------
@@ -59,9 +65,9 @@ function approx(actual, expected, eps, msg) {
 
 // ---------- 4. 실수령액 = 월급 - 4대보험 - 세금 ----------
 (function testNetPay() {
-  var net = W.netPay(3000000, 1);
+  var net = W.netPay(3000000, 1, W.ratesFor(2026));
   var expectedNet = 3000000
-    - (135000 + 106350 + 106350 * 0.1295 + 27000)
+    - (142500 + 107850 + 107850 * 0.1314 + 27000)
     - (108104 + 10810);
   approx(net.net, expectedNet, 150, '실수령액');
   console.log('OK 4: 실수령액 = 월급 - 4대보험 - 세금');
@@ -69,8 +75,8 @@ function approx(actual, expected, eps, msg) {
 
 // ---------- 5. 비과세액(식대 등) — 월급 300만원 중 20만원 비과세 ----------
 (function testNetPayTaxFree() {
-  var netWithTaxFree = W.netPay(3000000, 1, null, 200000);
-  var netWithoutTaxFree = W.netPay(2800000, 1); // 비과세 뗀 280만원 자체를 과세대상으로 계산한 것과 같아야 함
+  var netWithTaxFree = W.netPay(3000000, 1, W.ratesFor(2026), 200000);
+  var netWithoutTaxFree = W.netPay(2800000, 1, W.ratesFor(2026)); // 비과세 뗀 280만원 자체를 과세대상으로 계산한 것과 같아야 함
   approx(netWithTaxFree.insurance.total, netWithoutTaxFree.insurance.total, 1, '비과세 반영 4대보험');
   approx(netWithTaxFree.tax.total, netWithoutTaxFree.tax.total, 1, '비과세 반영 세금');
   // 실수령액은 원래 월급(300만) 기준이라 더 높아야 함

@@ -18,13 +18,28 @@
 
   var WEEKS_PER_MONTH = 4.345; // score.js와 동일 값 (이 파일은 score.js에 의존하지 않음)
 
-  // 매년 1~2월에 국가가 고시하는 비율로 교체. 산재보험은 전액 사업주 부담이라 제외.
-  var RATES_2026 = {
-    nationalPension: 0.045,
-    healthInsurance: 0.03545,
-    longTermCare: 0.1295, // 건강보험료 × 이 비율
-    employmentInsurance: 0.009
+  // 근로자 부담 요율(연도별). 산재보험은 전액 사업주 부담이라 제외. 매년 말~1월에 다음 해 값을 확인해 추가한다.
+  // 2026-12 확인: 국민연금 — 국민연금공단 연도별 표(2026 9.5%, 2027 10.0%의 절반)
+  //   건강보험 — 보건복지부 정책브리핑 7.19% 2027까지 동결(근로자 절반 3.595%)
+  //   장기요양 — 건강보험료 × 13.14%(2026) / 13.90%(2027), 장기요양위원회 의결(2027분은 2차 자료로 확인)
+  //   고용보험(실업급여) — 0.9%. 2027년 1.0% 인상안은 시행령 반영 전이라 0.9%로 둔다. 시행되면 갱신.
+  var RATES_BY_YEAR = {
+    2026: { nationalPension: 0.0475, healthInsurance: 0.03595, longTermCare: 0.1314, employmentInsurance: 0.009 },
+    2027: { nationalPension: 0.05,   healthInsurance: 0.03595, longTermCare: 0.139,  employmentInsurance: 0.009 }
   };
+  var RATES_2026 = RATES_BY_YEAR[2026]; // 기존 이름 호환
+
+  // 해당 연도 요율. 아직 없는 해(예: 2028)면 가장 최근 값을 쓰고, 그 이전 해면 가장 오래된 값을 쓴다.
+  function ratesFor(year) {
+    var years = Object.keys(RATES_BY_YEAR).map(Number).sort();
+    if (RATES_BY_YEAR[year]) return RATES_BY_YEAR[year];
+    return RATES_BY_YEAR[year > years[years.length - 1] ? years[years.length - 1] : years[0]];
+  }
+
+  // 한국 기준 올해(기기 시간대와 무관)
+  function currentYearKST(now) {
+    return new Date((now || new Date()).getTime() + 9 * 3600 * 1000).getUTCFullYear();
+  }
 
   function monthlyFromHourly(hourly, hoursPerDay, daysPerWeek) {
     return (hourly || 0) * (hoursPerDay || 0) * (daysPerWeek || 0) * WEEKS_PER_MONTH;
@@ -60,7 +75,7 @@
   }
 
   function insuranceDeduction(monthlyWon, rates) {
-    rates = rates || RATES_2026;
+    rates = rates || ratesFor(currentYearKST());
     var nationalPension = monthlyWon * rates.nationalPension;
     var healthInsurance = monthlyWon * rates.healthInsurance;
     var longTermCare = healthInsurance * rates.longTermCare;
@@ -167,6 +182,8 @@
 
   return {
     RATES_2026: RATES_2026,
+    RATES_BY_YEAR: RATES_BY_YEAR,
+    ratesFor: ratesFor,
     monthlyFromHourly: monthlyFromHourly,
     monthlyFromDaily: monthlyFromDaily,
     monthlyFromAnnual: monthlyFromAnnual,

@@ -109,3 +109,53 @@ t('목록은 지역 필터 + 마감 지난 건 제거 + 마감 임박순', funct
   assert.strictEqual(FeedImport.visibleItems(items, null, '2026-11-18').length, 3);
   assert.strictEqual(FeedImport.visibleItems(null, '007001', '2026-11-18').length, 0);
 });
+
+// ---- estimateWage: Threads 게시물과 같은 계산(월 209시간 + 왕복통근 주5일) ----
+t('연봉 3200만원 · 통근 0분 → 명목=실질 약 12,760원', function () {
+  var w = FeedImport.estimateWage({ incomeWon: 32000000 }, 0);
+  assert.strictEqual(Math.round(w.nominalWon), 12759);
+  assert.strictEqual(Math.round(w.realWon), Math.round(w.nominalWon));
+});
+
+t('연봉 3200만원 · 왕복 60분 → 실질시급 약 11,560원', function () {
+  var w = FeedImport.estimateWage({ incomeWon: 32000000 }, 60);
+  assert.strictEqual(Math.round(w.realWon / 10) * 10, 11560);
+});
+
+t('연봉 4000만원 · 왕복 60분 → 약 14,450원 (삼척의료원 사례)', function () {
+  var w = FeedImport.estimateWage({ incomeWon: 40000000 }, 60);
+  assert.strictEqual(Math.round(w.realWon / 10) * 10, 14450);
+});
+
+t('급여 미기재·무급·비정상 값은 null', function () {
+  assert.strictEqual(FeedImport.estimateWage({ incomeWon: 0 }, 60), null);
+  assert.strictEqual(FeedImport.estimateWage({ incomeWon: null }, 60), null);
+  assert.strictEqual(FeedImport.estimateWage({}, 60), null);
+  assert.strictEqual(FeedImport.estimateWage(null, 60), null);
+  assert.strictEqual(FeedImport.estimateWage({ incomeWon: NaN }, 60), null);
+});
+
+t('통근 시간이 음수·NaN이면 0분으로 본다', function () {
+  var base = FeedImport.estimateWage({ incomeWon: 30000000 }, 0).realWon;
+  assert.strictEqual(FeedImport.estimateWage({ incomeWon: 30000000 }, -30).realWon, base);
+  assert.strictEqual(FeedImport.estimateWage({ incomeWon: 30000000 }, NaN).realWon, base);
+});
+
+t('통근이 길수록 실질시급은 내려간다', function () {
+  var a = FeedImport.estimateWage({ incomeWon: 30000000 }, 30).realWon;
+  var b = FeedImport.estimateWage({ incomeWon: 30000000 }, 120).realWon;
+  assert.ok(b < a);
+});
+
+t('buildJob: 통근 옵션이 없으면 기존처럼 0분, 있으면 편도로 반영', function () {
+  assert.strictEqual(FeedImport.buildJob(ITEM, 'x').commuteMin, 0);
+  assert.strictEqual(FeedImport.buildJob(ITEM, 'x', { commuteOneWayMin: 30 }).commuteMin, 30);
+  assert.strictEqual(FeedImport.buildJob(ITEM, 'x', { commuteOneWayMin: -5 }).commuteMin, 0);
+  assert.strictEqual(FeedImport.buildJob(ITEM, 'x', { commuteOneWayMin: 'a' }).commuteMin, 0);
+});
+
+t('연 2,500만원 미만(시간제로 추정)은 실질시급을 만들지 않는다', function () {
+  assert.strictEqual(FeedImport.estimateWage({ incomeWon: 12000000 }, 60), null);
+  assert.strictEqual(FeedImport.estimateWage({ incomeWon: 24999999 }, 0), null);
+  assert.ok(FeedImport.estimateWage({ incomeWon: 25000000 }, 0));
+});
