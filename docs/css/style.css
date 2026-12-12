@@ -41,7 +41,7 @@ body {
   font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
   line-height: 1.5;
   /* viewport-fit=cover라 Android 15 edge-to-edge에서 내용이 제스처바 뒤로 들어간다 */
-  padding-bottom: calc(3rem + env(safe-area-inset-bottom));
+  padding-bottom: calc(9rem + env(safe-area-inset-bottom));
 }
 
 .topbar {
@@ -51,29 +51,37 @@ body {
   top: 0;
   z-index: 10;
 }
-.topbar h1 { font-size: 1.3rem; font-weight: 900; letter-spacing: -0.04em; margin: 0 0 0.7rem; }
-/* 세그먼트 pill 하나 안에 4개 — 버튼 4개가 각자 테두리를 갖는 것보다 조용하다. */
-.topnav {
-  display: flex;
-  gap: 0.25rem;
+.topbar h1 { font-size: 1.3rem; font-weight: 900; letter-spacing: -0.04em; margin: 0; }
+.topbar-sub { margin: 0.1rem 0 0; font-size: 0.82rem; color: var(--muted); font-weight: 600; }
+.topbar-sub:empty { display: none; }
+
+/* 하단 탭바 — 아이콘 + 짧은 이름. 엄지 닿는 곳, 한 화면에 늘 같은 자리. */
+.tabbar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
+  display: flex; justify-content: space-around;
   background: var(--surface);
-  border-radius: 999px;
-  padding: 0.25rem;
-  box-shadow: var(--shadow);
+  border-top: 1px solid var(--border);
+  padding: 0.3rem 0.2rem calc(0.3rem + env(safe-area-inset-bottom));
 }
-.topnav button {
-  flex: 1;
-  padding: 0.5rem 0.3rem;
-  border: none;
-  background: transparent;
-  border-radius: 999px;
-  font-size: 0.85rem;
-  font-weight: 600;
-  color: var(--muted);
-  cursor: pointer;
-  white-space: nowrap;
+.tabbar button {
+  flex: 1; display: flex; flex-direction: column; align-items: center; gap: 0.15rem;
+  border: none; background: none; cursor: pointer;
+  color: var(--muted); font-size: 0.72rem; font-weight: 700; padding: 0.3rem 0;
+  min-height: 3rem;
 }
-.topnav button.active { background: var(--accent); color: #fff; }
+.tabbar svg { width: 1.4rem; height: 1.4rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.tabbar button.active { color: var(--accent); }
+
+/* 공고 추가: 어디서든 한 번에. 탭바 바로 위 오른쪽에 떠 있다. */
+.fab {
+  position: fixed; z-index: 21;
+  right: max(1rem, calc(50% - 320px + 1rem));
+  bottom: calc(4.6rem + env(safe-area-inset-bottom));
+  padding: 0.85rem 1.2rem; border: none; border-radius: 999px;
+  background: var(--accent); color: #fff; font-size: 0.95rem; font-weight: 800;
+  box-shadow: var(--shadow-hero); cursor: pointer;
+}
+.fab[hidden] { display: none; }
 
 .banner {
   background: var(--accent-weak);
@@ -233,7 +241,7 @@ h3 { font-size: 0.8rem; color: var(--muted); font-weight: 600; margin: 1.4rem 0 
 .weight-row { display: grid; grid-template-columns: 5.5rem 1fr 4rem; align-items: center; gap: 0.5rem; }
 .weight-row label { font-size: 0.85rem; }
 .weight-row input[type="range"] { width: 100%; accent-color: var(--accent); }
-.star-label { color: var(--accent); text-align: right; font-size: 0.9rem; letter-spacing: 1px; }
+.star-label { color: var(--accent); text-align: right; font-size: 0.8rem; letter-spacing: 0; white-space: nowrap; }
 
 .field-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin-bottom: 0.5rem; }
 .field-row label { flex: 1 1 100%; font-size: 0.8rem; color: var(--muted); }
@@ -330,7 +338,7 @@ footer { max-width: 640px; margin: 2rem auto 0; padding: 0 1rem; text-align: cen
 
 /* ---------- 공고 찾기 (공공기관 채용공고) ---------- */
 /* 목록은 "마감이 급한지"가 가장 먼저 보여야 한다 — D-day를 칩으로 맨 앞에 둔다. */
-.feed-cards { list-style: none; display: flex; flex-direction: column; gap: 0.6rem; }
+.feed-cards { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.6rem; }
 .feed-card {
   background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow);
   padding: 0.8rem 0.9rem;
@@ -381,3 +389,50 @@ footer { max-width: 640px; margin: 2rem auto 0; padding: 0 1rem; text-align: cen
 .rate-actions { display: flex; gap: 0.5rem; }
 .rate-actions a, .rate-actions button { font-size: 0.82rem; padding: 0.5rem 0.8rem; border-radius: 8px; border: 1px solid var(--accent); background: transparent; color: var(--accent); font-weight: 700; text-decoration: none; cursor: pointer; }
 .rate-actions a { background: var(--accent); color: #fff; }
+
+/* ---------- ✓ 핵심조건 목록 (카드 공통) ---------- */
+/* 현장직 채용 계정들이 쓰는 ☑️ 목록 방식: 숫자를 문장 대신 줄마다 하나씩. */
+.facts { list-style: none; margin: 0.45rem 0 0; padding: 0; display: flex; flex-direction: column; gap: 0.15rem; }
+.facts li { position: relative; padding-left: 1.15rem; font-size: 0.84rem; line-height: 1.4; font-variant-numeric: tabular-nums; }
+.facts li::before {
+  content: "✓"; position: absolute; left: 0; top: 0;
+  color: var(--accent); font-weight: 900;
+}
+.job-card.hero .facts li::before { color: #fff; }
+.job-card.hero .facts li { color: var(--hero-ink); }
+
+/* ---------- 공고 찾기 ---------- */
+.feed-controls { display: grid; grid-template-columns: 1.4fr 1fr; gap: 0.5rem; }
+.feed-controls .field-row { margin-bottom: 0; }
+.chip-row { display: flex; gap: 0.4rem; overflow-x: auto; margin: 0.8rem 0 0.2rem; padding-bottom: 0.2rem; }
+.chip {
+  flex-shrink: 0; padding: 0.42rem 0.8rem; border-radius: 999px;
+  border: 1px solid var(--border); background: var(--surface); color: var(--text);
+  font-size: 0.83rem; font-weight: 700; cursor: pointer;
+}
+.chip b { color: var(--muted); font-weight: 800; margin-left: 0.15rem; }
+.chip.active { background: var(--text); border-color: var(--text); color: var(--surface); }
+.chip.active b { color: var(--surface); opacity: 0.7; }
+.feed-summary { font-size: 0.95rem; font-weight: 800; margin: 0.8rem 0 0.6rem; }
+.feed-title { font-size: 1rem; font-weight: 800; }
+.feed-wage { font-size: 1.15rem; }
+
+/* ---------- 빈 홈 ---------- */
+.empty-card {
+  background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow);
+  padding: 1.2rem 1rem; display: flex; flex-direction: column; gap: 0.55rem; text-align: center;
+}
+.empty-card p { margin: 0 0 0.3rem; color: var(--muted); font-size: 0.92rem; line-height: 1.55; }
+.primary-btn, .ghost-btn {
+  padding: 0.8rem; border-radius: var(--radius-sm); font-size: 0.95rem; font-weight: 800; cursor: pointer;
+}
+.primary-btn { border: none; background: var(--accent); color: #fff; }
+.ghost-btn { border: 1px solid var(--border); background: transparent; color: var(--text); }
+
+/* ---------- 공고 폼: 현장직 조건 ---------- */
+.perk-row { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; margin-top: 0.3rem; }
+.muted { color: var(--muted); }
+.feed-summary-urgent { display: block; margin-top: 0.15rem; font-size: 0.82rem; color: var(--danger); font-weight: 800; }
+/* 비교표: 항목 이름 칸은 옆으로 밀어도 남아 있어야 어느 줄인지 안다. */
+.compare-table tbody th { position: sticky; left: 0; background: var(--bg); z-index: 1; }
+.compare-table td.best { font-weight: 900; color: var(--accent); }

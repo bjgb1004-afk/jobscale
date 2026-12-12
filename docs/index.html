@@ -14,15 +14,34 @@
 
 <header class="topbar">
   <h1 data-i18n="app.title"></h1>
-  <nav class="topnav">
-    <button type="button" data-nav="home" data-i18n="nav.home"></button>
-    <button type="button" data-nav="criteria" data-i18n="nav.criteria"></button>
-    <button type="button" data-nav="compare" data-i18n="nav.compare"></button>
-    <button type="button" data-nav="calculator" data-i18n="nav.calculator"></button>
-    <button type="button" data-nav="feed" data-i18n="nav.feed"></button>
-    <button type="button" id="add-job-btn" data-i18n="nav.addJob"></button>
-  </nav>
+  <p class="topbar-sub" id="view-title"></p>
 </header>
+
+<!-- 하단 탭바: 휴대폰에서 엄지가 닿는 곳. 상단 6개 버튼은 글자가 작고 한 줄에 다 안 들어갔다. -->
+<nav class="tabbar" aria-label="메뉴">
+  <button type="button" data-nav="home">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
+    <span data-i18n="nav.home"></span>
+  </button>
+  <button type="button" data-nav="feed">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.5-4.5"/></svg>
+    <span data-i18n="nav.feed"></span>
+  </button>
+  <button type="button" data-nav="compare">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 4v16M15 4v16"/></svg>
+    <span data-i18n="nav.compare"></span>
+  </button>
+  <button type="button" data-nav="calculator">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M8 6h8M8 11h2M14 11h2M8 15h2M14 15h2M8 19h2M14 19h2"/></svg>
+    <span data-i18n="nav.calculator"></span>
+  </button>
+  <button type="button" data-nav="criteria">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>
+    <span data-i18n="nav.criteria"></span>
+  </button>
+</nav>
+
+<button type="button" id="add-job-btn" class="fab" data-i18n="nav.addJob"></button>
 
 <div id="share-banner" class="banner" hidden data-i18n="share.viewOnly"></div>
 
@@ -56,7 +75,6 @@
 
   <!-- ② 내 기준 (중요도 + 필수조건 + 희망값) -->
   <section id="view-criteria" class="view" hidden>
-    <h2 data-i18n="criteria.title"></h2>
 
     <div id="criteria-live-rank" class="live-rank"></div>
 
@@ -162,7 +180,12 @@
 
   <!-- ③ 공고 등록 -->
   <section id="view-jobform" class="view" hidden>
-    <h2 data-i18n="job.formTitle"></h2>
+    <div class="paste-box">
+      <label for="jf-paste" data-i18n="job.paste.label"></label>
+      <textarea id="jf-paste" rows="3" data-i18n-placeholder="job.paste.placeholder"></textarea>
+      <button type="button" id="jf-paste-apply" data-i18n="job.paste.apply"></button>
+      <p id="jf-paste-result" class="paste-result"></p>
+    </div>
 
     <details class="copy-help">
       <summary data-i18n="job.shareHelp.summary"></summary>
@@ -192,12 +215,6 @@
       <p data-i18n="job.copyHelp.fallback"></p>
     </details>
 
-    <div class="paste-box">
-      <label for="jf-paste" data-i18n="job.paste.label"></label>
-      <textarea id="jf-paste" rows="3" data-i18n-placeholder="job.paste.placeholder"></textarea>
-      <button type="button" id="jf-paste-apply" data-i18n="job.paste.apply"></button>
-      <p id="jf-paste-result" class="paste-result"></p>
-    </div>
 
     <div class="field-row">
       <label for="jf-name" data-i18n="job.name"></label>
@@ -239,6 +256,24 @@
       <span class="field-error" id="jf-commute-err"></span>
     </div>
 
+    <details class="jobform-more" open>
+      <summary data-i18n="job.siteSummary"></summary>
+      <div class="field-row">
+        <label for="jf-shift" data-i18n="job.shift"></label>
+        <select id="jf-shift"></select>
+      </div>
+      <div class="field-row">
+        <label for="jf-bonus" data-i18n="job.bonus"></label>
+        <input type="number" id="jf-bonus" min="0" max="2000" inputmode="numeric" placeholder="—">
+        <span>%</span>
+      </div>
+      <div class="perk-row">
+        <label class="check-label"><input type="checkbox" id="jf-dorm"><span data-i18n="perk.dorm"></span></label>
+        <label class="check-label"><input type="checkbox" id="jf-shuttle"><span data-i18n="perk.shuttle"></span></label>
+        <label class="check-label"><input type="checkbox" id="jf-conversion"><span data-i18n="perk.conversion"></span></label>
+      </div>
+    </details>
+
     <details class="jobform-more">
       <summary data-i18n="job.more"></summary>
       <div class="field-row">
@@ -273,12 +308,8 @@
 
   <!-- ④ 나란히 비교 -->
   <section id="view-compare" class="view" hidden>
-    <h2 data-i18n="compare.title"></h2>
     <p id="compare-scroll-hint" class="hint" hidden data-i18n="compare.scrollHint"></p>
     <div id="compare-table-wrap" class="scroll-x"></div>
-    <div class="action-row">
-      <button type="button" data-nav="home" data-i18n="compare.back"></button>
-    </div>
   </section>
 
   <!-- ⑤ 임금계산기 -->
@@ -345,23 +376,28 @@
 
   <!-- ⑥ 공고 찾기 (공공기관 채용공고 둘러보기 → 비교에 담기) -->
   <section id="view-feed" class="view" hidden>
-    <h2 data-i18n="feed.title"></h2>
-    <p class="hint" data-i18n="feed.intro"></p>
-
-    <div class="field-row">
-      <label for="feed-sido" data-i18n="feed.region"></label>
-      <select id="feed-sido"></select>
+    <div class="feed-controls">
+      <div class="field-row">
+        <label for="feed-sido" data-i18n="feed.region"></label>
+        <select id="feed-sido"></select>
+      </div>
+      <div class="field-row">
+        <label for="feed-commute" data-i18n="feed.commuteLabel"></label>
+        <input type="number" id="feed-commute" min="0" max="300" inputmode="numeric">
+      </div>
     </div>
-
-    <div class="field-row">
-      <label for="feed-commute" data-i18n="feed.commuteLabel"></label>
-      <input type="number" id="feed-commute" min="0" max="300" inputmode="numeric">
-    </div>
-    <p class="hint" data-i18n="feed.commuteHint"></p>
+    <div id="feed-filters" class="chip-row" role="group"></div>
 
     <div id="feed-list"></div>
     <p id="feed-share-msg" class="hint" role="status"></p>
-    <p id="feed-source" class="hint"></p>
+
+    <details class="copy-help">
+      <summary data-i18n="feed.aboutSummary"></summary>
+      <p data-i18n="feed.intro"></p>
+      <p data-i18n="feed.wageAssume"></p>
+      <p data-i18n="feed.commuteHint"></p>
+      <p id="feed-source"></p>
+    </details>
   </section>
 
 </main>

@@ -77,6 +77,7 @@
     includeCommute: load(STORAGE_KEYS.includeCommute, true) !== false,
     feedSido: load(STORAGE_KEYS.feedSido, null), // 마지막에 고른 지역을 기억한다
     feedCommute: normCommute(load(STORAGE_KEYS.feedCommute, 60)), // 왕복 분. 공고 카드 실질시급 계산용
+    feedFilter: 'all', // 공고 찾기 칩 필터: all | regular | contract | urgent
     feed: null,      // data/jobs.json 내용 (한 번만 받아서 재사용)
     feedState: 'idle' // idle | loading | error
   };
@@ -123,10 +124,17 @@
   function showView(name, fromPopstate) {
     document.querySelectorAll('.view').forEach(function (v) { v.hidden = (v.id !== 'view-' + name); });
     // 공고 추가 버튼만 data-nav가 없다(뷰 전환이 아니라 폼을 여는 버튼) — jobform일 때 직접 켠다.
-    document.querySelectorAll('.topnav button').forEach(function (b) {
-      var mine = b.id === 'add-job-btn' ? 'jobform' : b.getAttribute('data-nav');
-      b.classList.toggle('active', mine === name);
+    document.querySelectorAll('.tabbar button').forEach(function (b) {
+      var on = b.getAttribute('data-nav') === name;
+      b.classList.toggle('active', on);
+      if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
     });
+    // 지금 어느 화면인지 한 줄로 — 탭 이름만으로는 이 화면에서 뭘 하는지 안 보인다.
+    var sub = document.getElementById('view-title');
+    if (sub) sub.textContent = t('view.' + name);
+    // 공고 추가 버튼은 순위·비교표에서만. 폼·계산기 위에 떠 있으면 입력칸을 가린다.
+    var fab = document.getElementById('add-job-btn');
+    if (fab) fab.hidden = !(name === 'home' || name === 'compare') || state.jobs.length === 0;
     if (name === 'criteria') renderCriteria();
     if (name === 'compare') renderCompare();
     if (name === 'home') renderHome();
@@ -169,6 +177,26 @@
     return state.includeCommute ? t('wage.realLabel') : t('wage.nominalLabel');
   }
 
+  // 로동자 같은 현장직 채용 계정이 반응을 얻는 방식 그대로: 공고마다 핵심 숫자를 ✓ 목록으로.
+  // 문장보다 '월 300만원 / 3조2교대 / 기숙사'가 훨씬 빨리 읽힌다.
+  function perkLabels(job) {
+    return ['dorm', 'shuttle', 'conversion'].filter(function (k) { return job[k]; })
+      .map(function (k) { return t('perk.' + k); });
+  }
+  function jobFacts(job, raw) {
+    var pay = t('fact.pay', { pay: Math.round(raw.monthlyPayWon / 10000).toLocaleString() });
+    if (typeof job.bonusPct === 'number' && job.bonusPct > 0) pay += ' · ' + t('fact.bonus', { pct: job.bonusPct });
+    var hours = t('fact.hours', { start: job.start, end: job.end, days: job.daysPerWeek });
+    if (job.shift) hours = t('shift.' + job.shift) + ' · ' + hours;
+    var facts = [pay, hours, t('fact.commute', { min: job.commuteMin })];
+    var perks = perkLabels(job);
+    if (perks.length) facts.push(perks.join(' · '));
+    return facts;
+  }
+  function factsHtml(list) {
+    return '<ul class="facts">' + list.map(function (f) { return '<li>' + escapeHtml(f) + '</li>'; }).join('') + '</ul>';
+  }
+
   function renderHome() {
     updateTemplateButtons();
     var result = JobScore.rankJobs(state.jobs, state.weights, state.targets, state.limits, state.includeCommute);
@@ -178,8 +206,14 @@
 
     explainEl.textContent = '';
 
+    var fab = document.getElementById('add-job-btn');
+    if (fab) fab.hidden = state.jobs.length === 0; // 빈 화면엔 큰 '첫 공고 추가' 버튼이 이미 있다
     if (state.jobs.length === 0) {
-      listEl.innerHTML = '<p class="empty">' + t('home.empty') + '</p>';
+      listEl.innerHTML = '<div class="empty-card"><p>' + t('home.empty') + '</p>' +
+        '<button type="button" class="primary-btn" id="empty-add">' + t('home.addFirst') + '</button>' +
+        '<button type="button" class="ghost-btn" id="empty-feed">' + t('home.findFeed') + '</button></div>';
+      listEl.querySelector('#empty-add').addEventListener('click', function () { openJobForm(null); });
+      listEl.querySelector('#empty-feed').addEventListener('click', function () { showView('feed'); });
       return;
     }
     if (result.error === 'ALL_REJECTED') {
@@ -203,6 +237,7 @@
         '<div class="job-main">' +
           '<span class="job-name">' + escapeHtml(r.job.name) + '</span>' +
           renderNeedsCheck(r.job) +
+          factsHtml(jobFacts(r.job, r.raw)) +
           '<div class="job-foot">' +
             '<span class="job-wage">' + wageLabel() + ' ' + Math.round(r.raw.realWageWon).toLocaleString() + t('wage.won') + '</span>' +
             '<span class="job-score">' + Math.round(r.total) + '<i>' + t('score.suffix') + '</i></span>' +
@@ -419,6 +454,12 @@
     document.getElementById('jf-employmentType').value = job ? job.employmentType : 'regular';
     document.getElementById('jf-insurance').checked = job ? !!job.insurance : false;
     document.getElementById('jf-weekendWork').checked = job ? !!job.weekendWork : false;
+    var src = job || prefill || {};
+    document.getElementById('jf-shift').value = src.shift || '';
+    document.getElementById('jf-bonus').value = typeof src.bonusPct === 'number' ? src.bonusPct : '';
+    document.getElementById('jf-dorm').checked = !!src.dorm;
+    document.getElementById('jf-shuttle').checked = !!src.shuttle;
+    document.getElementById('jf-conversion').checked = !!src.conversion;
     document.getElementById('jf-delete').hidden = !job;
     document.getElementById('jf-paste').value = '';
     document.getElementById('jf-paste-result').textContent = '';
@@ -450,6 +491,13 @@
     fill('jf-start', parsed.start, 'job.start');
     fill('jf-end', parsed.end, 'job.end');
     fill('jf-days', parsed.daysPerWeek, 'job.days');
+    fill('jf-shift', parsed.shift, 'job.shift');
+    fill('jf-bonus', parsed.bonusPct, 'job.bonus');
+    ['dorm', 'shuttle', 'conversion'].forEach(function (k) {
+      if (!parsed[k]) return;
+      document.getElementById('jf-' + k).checked = true;
+      filled.push(t('perk.' + k));
+    });
     if (parsed.sourceUrl) state.draftSourceUrl = parsed.sourceUrl;
 
     resultEl.textContent = filled.length
@@ -502,6 +550,11 @@
       employmentType: document.getElementById('jf-employmentType').value,
       insurance: document.getElementById('jf-insurance').checked,
       weekendWork: document.getElementById('jf-weekendWork').checked,
+      shift: document.getElementById('jf-shift').value,
+      bonusPct: numOrNull(document.getElementById('jf-bonus').value),
+      dorm: document.getElementById('jf-dorm').checked,
+      shuttle: document.getElementById('jf-shuttle').checked,
+      conversion: document.getElementById('jf-conversion').checked,
       sourceUrl: state.draftSourceUrl || null
     };
     if (state.editingJobId) {
@@ -549,6 +602,43 @@
     return state.jobs.filter(function (j) { return j.sourceUrl === url; })[0] || null;
   }
 
+  // ---------- 공고 찾기 보조 ----------
+  var DOW = ['일', '월', '화', '수', '목', '금', '토'];
+  function shortDate(ymd) {
+    var d = new Date(ymd + 'T00:00:00Z');
+    if (isNaN(d)) return ymd || '';
+    return (d.getUTCMonth() + 1) + '/' + d.getUTCDate() + '(' + DOW[d.getUTCDay()] + ')';
+  }
+  // "서울특별시 중구 동호로8다길 22" → "서울 중구". 카드에선 어느 동네인지만 보이면 된다.
+  function shortPlace(addr) {
+    if (!addr) return '';
+    var parts = String(addr).split(/\s+/);
+    var sido = (parts[0] || '').replace(/(특별자치시|특별자치도|특별시|광역시|도)$/, '');
+    return [sido, parts[1] || ''].join(' ').trim();
+  }
+  var FEED_FILTERS = ['all', 'regular', 'contract', 'urgent'];
+  function feedFilterMatch(it, today, filter) {
+    switch (filter) {
+      case 'regular': return it.emp === 'regular';
+      case 'contract': return it.emp !== 'regular';
+      case 'urgent': return FeedImport.daysLeft(it.end, today) <= 3;
+      default: return true;
+    }
+  }
+  function renderFeedFilters(all, today) {
+    var el = document.getElementById('feed-filters');
+    if (!el) return;
+    el.innerHTML = FEED_FILTERS.map(function (f) {
+      var n = all.filter(function (it) { return feedFilterMatch(it, today, f); }).length;
+      var on = f === state.feedFilter;
+      return '<button type="button" class="chip' + (on ? ' active' : '') + '" data-feed-filter="' + f + '" aria-pressed="' + on + '">' +
+        t('feed.filter.' + f) + ' <b>' + n + '</b></button>';
+    }).join('');
+    el.querySelectorAll('[data-feed-filter]').forEach(function (btn) {
+      btn.addEventListener('click', function () { state.feedFilter = btn.getAttribute('data-feed-filter'); renderFeed(); });
+    });
+  }
+
   function renderFeed() {
     var listEl = document.getElementById('feed-list');
     var sourceEl = document.getElementById('feed-source');
@@ -572,8 +662,18 @@
 
     // JSON이 최대 하루 묵을 수 있어 렌더 시점에도 마감 지난 건을 거른다.
     var today = FeedImport.todayKST();
-    var items = FeedImport.visibleItems(state.feed.items, state.feedSido, today);
-    if (!items.length) { listEl.innerHTML = '<p class="empty">' + t('feed.empty') + '</p>'; return; }
+    var all = FeedImport.visibleItems(state.feed.items, state.feedSido, today);
+    var urgentCount = all.filter(function (it) { return FeedImport.daysLeft(it.end, today) <= 3; }).length;
+    renderFeedFilters(all, today);
+    var items = all.filter(function (it) { return feedFilterMatch(it, today, state.feedFilter); });
+
+    // 로동자식 머리말: "날짜 · 지역 · 몇 건 · 급한 건" 한 줄이면 오늘 볼 게 얼마인지 바로 안다.
+    var summary = '<p class="feed-summary">' + escapeHtml(t('feed.summary', {
+      date: shortDate(today), region: regions[state.feedSido] || '', count: all.length
+    })) + (urgentCount ? '<span class="feed-summary-urgent">' + escapeHtml(t('feed.summaryUrgent', { count: urgentCount })) + '</span>' : '') + '</p>';
+
+    if (!all.length) { listEl.innerHTML = '<p class="empty">' + t('feed.empty') + '</p>'; return; }
+    if (!items.length) { listEl.innerHTML = summary + '<p class="empty">' + t('feed.filterEmpty') + '</p>'; return; }
 
     var anyAdded = false;
     var html = items.map(function (it) {
@@ -581,6 +681,13 @@
       var added = !!jobBySourceUrl(it.url);
       if (added) anyAdded = true;
       var incomeNote = it.incomeBound === 'min' ? t('feed.incomeMin') : it.incomeBound === 'max' ? t('feed.incomeMax') : '';
+      var facts = [];
+      if (it.income) facts.push(t('feed.fact.income', { income: it.income }) + (incomeNote ? ' (' + incomeNote + ')' : ''));
+      var kind = [it.jobType, it.field].filter(Boolean).join(' · ');
+      if (kind) facts.push(kind);
+      var place = shortPlace(it.addr);
+      if (place) facts.push(t('feed.fact.place', { place: place }));
+      if (it.end) facts.push(t('feed.fact.end', { date: shortDate(it.end) }));
       var wageHtml = feedWageHtml(it);
       var action = it.incomeWon === 0
         ? '<span class="feed-unpaid">' + t('feed.unpaid') + '</span>'   // 무급은 점수로 견줄 게 없다
@@ -593,10 +700,8 @@
           '<span class="feed-org">' + escapeHtml(it.org) + '</span>' +
         '</div>' +
         '<p class="feed-title">' + escapeHtml(it.title) + '</p>' +
-        '<p class="feed-meta">' + escapeHtml([it.jobType, it.field].filter(Boolean).join(' · ')) + '</p>' +
-        '<p class="feed-income">' + escapeHtml(it.income || '') +
-          (incomeNote ? ' <span class="feed-income-note">(' + incomeNote + ')</span>' : '') + '</p>' +
         wageHtml +
+        factsHtml(facts) +
         '<div class="feed-actions">' +
           (it.url ? '<a class="job-source-link" href="' + escapeHtml(it.url) + '" target="_blank" rel="noopener">' + t('home.viewSource') + '</a>' : '') +
           '<span class="feed-btns">' +
@@ -607,8 +712,7 @@
         '</li>';
     }).join('');
 
-    listEl.innerHTML = '<p class="hint">' + t('feed.count', { count: items.length }) + '</p>' +
-      '<p class="hint">' + t('feed.wageAssume') + '</p>' +
+    listEl.innerHTML = summary +
       '<ul class="feed-cards">' + html + '</ul>' +
       (anyAdded ? '<p class="hint">' + t('feed.addedToast') + '</p>' : '');
 
@@ -680,17 +784,33 @@
       return;
     }
     var rows = [
-      { label: t('compare.pay'), get: function (r) { return Math.round(r.raw.monthlyPayWon / 10000) + t('unit.manwon'); } },
-      { label: wageLabel(), get: function (r) { return Math.round(r.raw.realWageWon).toLocaleString() + t('wage.won'); } },
+      { label: t('compare.pay'), get: function (r) { return Math.round(r.raw.monthlyPayWon / 10000) + t('unit.manwon'); }, val: function (r) { return r.raw.monthlyPayWon; } },
+      { label: wageLabel(), get: function (r) { return Math.round(r.raw.realWageWon).toLocaleString() + t('wage.won'); }, val: function (r) { return r.raw.realWageWon; } },
       { label: t('compare.workTime'), get: function (r) { return r.job.start + '~' + r.job.end; } },
-      { label: t('compare.commute'), get: function (r) { return r.job.commuteMin + t('unit.min'); } },
+      { label: t('compare.commute'), get: function (r) { return r.job.commuteMin + t('unit.min'); }, val: function (r) { return -r.job.commuteMin; } },
       { label: t('compare.days'), get: function (r) { return r.job.daysPerWeek + t('unit.day'); } },
       { label: t('compare.intensity'), get: function (r) { return t('intensity.' + r.job.intensity); } },
       { label: t('compare.weekendWork'), get: function (r) { return t(r.job.weekendWork ? 'unit.yes' : 'unit.no'); } }
     ];
+    // 현장직 조건은 하나라도 적힌 공고가 있을 때만 행을 만든다 — 사무직끼리 비교할 땐 빈 줄만 늘어난다.
+    var any = function (fn) { return result.ranked.some(function (r) { return fn(r.job); }); };
+    var unknown = '<span class="muted">' + t('compare.unknown') + '</span>';
+    if (any(function (j) { return j.shift; })) rows.push({ label: t('compare.shift'), get: function (r) { return r.job.shift ? t('shift.' + r.job.shift) : unknown; } });
+    if (any(function (j) { return typeof j.bonusPct === 'number'; })) rows.push({ label: t('compare.bonus'), get: function (r) { return typeof r.job.bonusPct === 'number' ? r.job.bonusPct + '%' : unknown; } });
+    if (any(function (j) { return perkLabels(j).length; })) rows.push({ label: t('compare.perks'), get: function (r) { var p = perkLabels(r.job); return p.length ? escapeHtml(p.join(', ')) : unknown; } });
     var head = '<tr><th></th>' + result.ranked.map(function (r) { return '<th>' + escapeHtml(r.job.name) + '</th>'; }).join('') + '</tr>';
+    // 줄마다 가장 좋은 값을 진하게 — 표를 다 읽지 않아도 어느 공고가 어디서 앞서는지 보인다.
     var body = rows.map(function (row) {
-      return '<tr><th>' + row.label + '</th>' + result.ranked.map(function (r) { return '<td>' + row.get(r) + '</td>'; }).join('') + '</tr>';
+      var best = null;
+      if (row.val && result.ranked.length > 1) {
+        var vals = result.ranked.map(row.val);
+        var top = Math.max.apply(null, vals);
+        if (vals.filter(function (v) { return v === top; }).length < vals.length) best = top;
+      }
+      return '<tr><th>' + row.label + '</th>' + result.ranked.map(function (r) {
+        var isBest = best !== null && row.val(r) === best;
+        return '<td' + (isBest ? ' class="best"' : '') + '>' + row.get(r) + '</td>';
+      }).join('') + '</tr>';
     }).join('');
     var scoreRow = '<tr class="total-row"><th>' + t('compare.total') + '</th>' + result.ranked.map(function (r) {
       return '<td><div class="bar"><div class="bar-fill" style="width:' + Math.round(r.total) + '%"></div></div>' + Math.round(r.total) + t('score.suffix') + '</td>';
@@ -866,6 +986,7 @@
     loadFromShareHash();
     populateSelect('jf-intensity', JobScore.INTENSITY_LEVELS, 'intensity.');
     populateSelect('jf-employmentType', JobScore.EMPLOYMENT_TYPES, 'employment.');
+    populateSelect('jf-shift', ['', 'day', 'two', 'three2', 'four2', 'three', 'four3'], 'shift.');
 
     document.querySelectorAll('[data-nav]').forEach(function (btn) {
       btn.addEventListener('click', function () { showView(btn.getAttribute('data-nav')); });

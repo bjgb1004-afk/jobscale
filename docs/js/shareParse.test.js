@@ -123,3 +123,47 @@ t('아무 것도 안 맞으면 조용히 빈 값 — 예외 던지지 않음', f
   assert.strictEqual(r.daysPerWeek, null);
   assert.strictEqual(r.name, '');
 });
+
+// ---------- 현장직 조건 (교대·상여·기숙사·통근버스·정규직 전환) ----------
+var FIELD_POST = [
+  '이수페타시스 생산직 채용입니다.',
+  '☑️ 연봉 6,000만원 이상',
+  '☑️ 상여금 750% — 입사 1년 이후 전액 적용',
+  '☑️ 3조2교대 · 4일 근무, 2일 휴무',
+  '☑️ 계약직 · 평가에 따라 정규직 전환',
+  '☑️ 기숙사 지원 · 고졸 이상 지원 가능'
+].join('\n');
+
+t('현장직 공고: 3조2교대·상여 750%·기숙사·정규직 전환을 읽는다', function () {
+  var r = ShareParse.parse({ title: '', text: FIELD_POST, url: '' });
+  assert.strictEqual(r.shift, 'three2');
+  assert.strictEqual(r.bonusPct, 750);
+  assert.strictEqual(r.dorm, true);
+  assert.strictEqual(r.conversion, true);
+  assert.strictEqual(r.shuttle, false);
+  assert.strictEqual(r.payAmount, 500); // 연봉 6000만원 → 월 500만원
+});
+
+t('4조2교대를 2교대로 잘못 읽지 않는다', function () {
+  assert.strictEqual(ShareParse.parse({ title: '', text: '근무형태: 4조 2교대', url: '' }).shift, 'four2');
+  assert.strictEqual(ShareParse.parse({ title: '', text: '4조3교대 근무', url: '' }).shift, 'four3');
+  assert.strictEqual(ShareParse.parse({ title: '', text: '주야 2교대', url: '' }).shift, 'two');
+});
+
+t('주간 고정 근무 인식, 교대 정보 없으면 빈 값', function () {
+  assert.strictEqual(ShareParse.parse({ title: '', text: '주 5일 주간근무 08:00~17:00', url: '' }).shift, 'day');
+  assert.strictEqual(ShareParse.parse({ title: '', text: '시급 10,320원', url: '' }).shift, '');
+});
+
+t('기본급 기준 상여금 200% / 통근버스 운행', function () {
+  var r = ShareParse.parse({ title: '', text: '기본급 기준 상여금 200% 별도\n통근버스 운행', url: '' });
+  assert.strictEqual(r.bonusPct, 200);
+  assert.strictEqual(r.shuttle, true);
+});
+
+t('"기숙사 없음"은 제공으로 보지 않는다', function () {
+  var r = ShareParse.parse({ title: '', text: '기숙사 없음 / 셔틀 미제공', url: '' });
+  assert.strictEqual(r.dorm, false);
+  assert.strictEqual(r.shuttle, false);
+  assert.strictEqual(r.bonusPct, null);
+});
