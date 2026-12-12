@@ -628,7 +628,8 @@
   // 추천 = 정규직(무기계약 포함)이고, 이름 있는 공공기관(알리오)이거나 연봉이 2,600만원 이상인 공고.
   function isRecommended(it) {
     if (it.emp !== 'regular' || isLicensed(it)) return false;
-    return it.src === 'alio' || (typeof it.incomeWon === 'number' && it.incomeWon >= 26000000);
+    if (it.src === 'alio') return it.edu !== '석·박사'; // 연구직(석·박사 전용)은 대부분과 무관
+    return typeof it.incomeWon === 'number' && it.incomeWon >= 26000000;
   }
   function feedFilterMatch(it, today, filter) {
     switch (filter) {

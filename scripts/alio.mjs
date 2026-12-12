@@ -6,7 +6,9 @@
  * API: https://apis.data.go.kr/1051000/recruitment/list (공공데이터포털 15125273)
  * 응답 필드(명세 기준): recrutPblntSn, instNm, recrutPbancTtl, hireTypeNmLst, acbgCondNmLst,
  *   recrutSeNm, recrutNope, ncsCdNmLst, workRgnNmLst, pbancBgngYmd, pbancEndYmd, ongoingYn, srcUrl
- * 실제 응답을 아직 못 받아본 상태라 모양(배열/item 래핑, 날짜 형식)에 관대하게 짠다.
+ * 실응답 확인(2026-12-12, 진행중 503건): {resultCode, resultMsg, totalCount, result:[{...}]}, 날짜 'YYYYMMDD',
+ * 지역 '서울'·'경남'·'전남광주' 같은 줄임말, 고용형태 '비정규직' 321건·'정규직' 82건·'무기계약직' 43건,
+ * 학력 '학력무관' 383건. 다른 모양에도 견디게 관대하게 읽는다.
  */
 
 export const ALIO_ENDPOINT = 'https://apis.data.go.kr/1051000/recruitment/list';
@@ -48,6 +50,18 @@ export function extractRows(json) {
 
 const s = (v) => (v == null ? '' : String(v).trim());
 
+/** 학력조건 목록 → 지원 가능한 가장 낮은 학력 하나. '고졸,대졸(4년),석사' → '고졸 이상'. */
+export function eduLabel(list) {
+  const v = s(list);
+  if (!v) return '';
+  if (/학력무관/.test(v)) return '학력무관';
+  if (/고졸/.test(v)) return '고졸 이상';
+  if (/대졸\(2~3년\)/.test(v)) return '초대졸 이상';
+  if (/대졸/.test(v)) return '대졸 이상';
+  if (/석사|박사/.test(v)) return '석·박사';
+  return v.split(',')[0];
+}
+
 /** 공고 1건 → 지역별 item 배열(근무지가 여러 곳이면 지역마다 하나씩, 같은 url). */
 export function toAlioItems(row, allCodes, today) {
   const end = normDate(row.pbancEndYmd);
@@ -60,10 +74,10 @@ export function toAlioItems(row, allCodes, today) {
     src: 'alio',
     org: s(row.instNm),
     title: s(row.recrutPbancTtl),
-    field: s(row.ncsCdNmLst).split(',').slice(0, 2).join(', '),
+    field: s(row.ncsCdNmLst).split(',').slice(0, 2).map((x) => x.replace(/\./g, '·')).join(', '),
     jobType: hire.split(',')[0] || '',
     emp: /(^|[^비])정규직|무기계약/.test(hire) ? 'regular' : 'contract', // '비정규직'을 정규직으로 읽지 않게
-    edu: s(row.acbgCondNmLst).split(',')[0] || '',
+    edu: eduLabel(row.acbgCondNmLst),
     career: s(row.recrutSeNm),
     headcount: Number(row.recrutNope) > 0 ? Number(row.recrutNope) : null,
     income: '',
