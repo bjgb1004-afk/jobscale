@@ -436,3 +436,8 @@ footer { max-width: 640px; margin: 2rem auto 0; padding: 0 1rem; text-align: cen
 /* 비교표: 항목 이름 칸은 옆으로 밀어도 남아 있어야 어느 줄인지 안다. */
 .compare-table tbody th { position: sticky; left: 0; background: var(--bg); z-index: 1; }
 .compare-table td.best { font-weight: 900; color: var(--accent); }
+/* 카드 첫 줄 큰 글씨는 '끌리는 숫자'(연봉·채용인원). 실질시급은 판단 보조라 아래 작게. */
+.feed-headline { font-size: 1.15rem; font-weight: 900; color: var(--accent); margin-top: 0.35rem; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.feed-card .feed-wage { font-size: 0.85rem; font-weight: 700; color: var(--text); margin-top: 0.5rem; }
+.feed-section { list-style: none; font-size: 0.9rem; font-weight: 900; margin: 0.6rem 0 -0.1rem; }
+.feed-section:first-child { margin-top: 0; }

@@ -19,7 +19,7 @@ jobs:
         with:
           node-version: '20'
 
-      - run: node scripts/fetchJobs.test.mjs
+      - run: node scripts/fetchJobs.test.mjs && node scripts/alio.test.mjs
       - run: node scripts/fetchJobs.mjs
         env:
           DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}

@@ -11,11 +11,13 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fetchAlio } from './alio.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = join(ROOT, 'docs', 'data', 'jobs.json');
 const ENDPOINT = 'https://apis.data.go.kr/B551982/openApiEmployInfo/openXmlEmployInfo';
 const SOURCE = '행정안전부 한국지역정보개발원_채용정보 조회 서비스 (공공데이터포털)';
+const SOURCE_ALIO = '재정경제부_공공기관 채용정보 조회서비스 (공공데이터포털)';
 
 // 시도 코드는 하드코딩하지 않고 훑는다 — 행정구역 개편이 또 있어도 안 깨진다.
 const SIDO_CODES = Array.from({ length: 20 }, (_, i) => `0070${String(i + 1).padStart(2, '0')}`);
@@ -134,10 +136,22 @@ async function main() {
   // API가 죽거나 응답이 비면 기존 파일을 덮어쓰지 않는다 — 어제 데이터가 빈 목록보다 낫다.
   if (!items.length) throw new Error('모집중 공고가 0건입니다 — 기존 파일을 유지하고 실패로 끝냅니다');
 
+  // 공공기관(잡알리오) 공고. 활용신청 전이거나 API가 죽어도 지방공기업 공고만으로 계속 간다.
+  const sources = [SOURCE];
+  let alioCount = 0;
+  try {
+    const alio = await fetchAlio(key, Object.keys(regions), today);
+    items.push(...alio);
+    alioCount = alio.length;
+    if (alio.length) sources.push(SOURCE_ALIO);
+  } catch (e) {
+    console.warn('알리오 공고를 받지 못함(건너뜀):', e.message);
+  }
+
   items.sort((a, b) => a.end.localeCompare(b.end));
   mkdirSync(dirname(OUT), { recursive: true });
-  writeFileSync(OUT, JSON.stringify({ updated: today, source: SOURCE, regions, items }, null, 0) + '\n');
-  console.log(`${items.length}건 저장 (지역 ${Object.keys(regions).length}개) → docs/data/jobs.json`);
+  writeFileSync(OUT, JSON.stringify({ updated: today, source: sources.join(' · '), regions, items }, null, 0) + '\n');
+  console.log(`${items.length}건 저장 (알리오 ${alioCount}건 포함, 지역 ${Object.keys(regions).length}개) → docs/data/jobs.json`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

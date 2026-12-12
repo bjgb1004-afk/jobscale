@@ -77,7 +77,7 @@
     includeCommute: load(STORAGE_KEYS.includeCommute, true) !== false,
     feedSido: load(STORAGE_KEYS.feedSido, null), // 마지막에 고른 지역을 기억한다
     feedCommute: normCommute(load(STORAGE_KEYS.feedCommute, 60)), // 왕복 분. 공고 카드 실질시급 계산용
-    feedFilter: 'all', // 공고 찾기 칩 필터: all | regular | contract | urgent
+    feedFilter: 'recommended', // 공고 찾기 칩 필터: recommended | regular | all | urgent
     feed: null,      // data/jobs.json 내용 (한 번만 받아서 재사용)
     feedState: 'idle' // idle | loading | error
   };
@@ -616,14 +616,67 @@
     var sido = (parts[0] || '').replace(/(특별자치시|특별자치도|특별시|광역시|도)$/, '');
     return [sido, parts[1] || ''].join(' ').trim();
   }
-  var FEED_FILTERS = ['all', 'regular', 'contract', 'urgent'];
+  var FEED_FILTERS = ['recommended', 'regular', 'all', 'urgent'];
+  // 의사·약사 같은 면허 직종은 연봉이 높아 위로 올라오지만 대부분의 사용자와 무관하다 — 추천에서 뺀다.
+  var LICENSED = /전문의|전담의|의사직|공중보건의|의사\s*\(|의사\s*채용|약사|수의사|변호사|한의사|치과의사/;
+  // 임원·기관장 공모도 연봉이 높아 위로 오지만 일반 구직과 무관하다.
+  var EXECUTIVE = /임원|상임이사|비상임|이사장|사장\s*(공모|초빙)|원장\s*(공모|초빙)|본부장\s*(공모|초빙)|감사\s*(공모|초빙)|초빙/;
+  function isLicensed(it) {
+    var text = (it.title || '') + ' ' + (it.field || '');
+    return LICENSED.test(text) || EXECUTIVE.test(text);
+  }
+  // 추천 = 정규직(무기계약 포함)이고, 이름 있는 공공기관(알리오)이거나 연봉이 2,600만원 이상인 공고.
+  function isRecommended(it) {
+    if (it.emp !== 'regular' || isLicensed(it)) return false;
+    return it.src === 'alio' || (typeof it.incomeWon === 'number' && it.incomeWon >= 26000000);
+  }
   function feedFilterMatch(it, today, filter) {
     switch (filter) {
-      case 'regular': return it.emp === 'regular';
-      case 'contract': return it.emp !== 'regular';
+      case 'recommended': return isRecommended(it);
+      case 'regular': return it.emp === 'regular' && !isLicensed(it);
       case 'urgent': return FeedImport.daysLeft(it.end, today) <= 3;
       default: return true;
     }
+  }
+  // 추천·정규직은 '좋아 보이는 순'(공공기관 → 연봉 높은 순 → 마감 빠른 순), 전체·마감임박은 마감순.
+  function feedSort(list, filter) {
+    if (filter !== 'recommended' && filter !== 'regular') return list;
+    return list.slice().sort(function (a, b) {
+      var aa = a.src === 'alio' ? 1 : 0, bb = b.src === 'alio' ? 1 : 0;
+      if (aa !== bb) return bb - aa;
+      var ai = a.incomeWon || 0, bi = b.incomeWon || 0;
+      if (ai !== bi) return bi - ai;
+      if ((b.headcount || 0) !== (a.headcount || 0)) return (b.headcount || 0) - (a.headcount || 0);
+      return String(a.end).localeCompare(String(b.end));
+    });
+  }
+  function fmtIncome(it) {
+    // '2800만원 이상' → '2,800만원 이상'. 숫자에 쉼표만 넣어 한눈에 읽히게.
+    return String(it.income || '').replace(/\d{4,}/g, function (n) { return Number(n).toLocaleString(); });
+  }
+  function feedHeadline(it) {
+    if (it.src === 'alio') {
+      var parts = [it.jobType || t('feed.filter.regular')];
+      if (it.headcount) parts.push(t('feed.headcount', { n: it.headcount }));
+      return parts.join(' · ');
+    }
+    return it.income ? t('feed.fact.income', { income: fmtIncome(it) }) : '';
+  }
+  function feedFacts(it) {
+    var facts = [];
+    if (it.src === 'alio') {
+      var who = [it.edu, it.career].filter(Boolean).join(' · ');
+      if (who) facts.push(who);
+      if (it.field) facts.push(t('feed.fact.field', { field: it.field }));
+      if (it.addr) facts.push(t('feed.fact.place', { place: it.addr }));
+    } else {
+      var kind = [it.jobType, it.field].filter(Boolean).join(' · ');
+      if (kind) facts.push(kind);
+      var place = shortPlace(it.addr);
+      if (place) facts.push(t('feed.fact.place', { place: place }));
+    }
+    if (it.end) facts.push(t('feed.fact.end', { date: shortDate(it.end) }));
+    return facts;
   }
   function renderFeedFilters(all, today) {
     var el = document.getElementById('feed-filters');
@@ -658,14 +711,14 @@
     selEl.value = state.feedSido;
 
     // 공공데이터는 출처 표시가 이용 조건이다 — 선택이 아니다.
-    sourceEl.textContent = t('feed.source', { updated: state.feed.updated || '' });
+    sourceEl.textContent = t('feed.source', { source: state.feed.source || '', updated: state.feed.updated || '' });
 
     // JSON이 최대 하루 묵을 수 있어 렌더 시점에도 마감 지난 건을 거른다.
     var today = FeedImport.todayKST();
     var all = FeedImport.visibleItems(state.feed.items, state.feedSido, today);
     var urgentCount = all.filter(function (it) { return FeedImport.daysLeft(it.end, today) <= 3; }).length;
     renderFeedFilters(all, today);
-    var items = all.filter(function (it) { return feedFilterMatch(it, today, state.feedFilter); });
+    var items = feedSort(all.filter(function (it) { return feedFilterMatch(it, today, state.feedFilter); }), state.feedFilter);
 
     // 로동자식 머리말: "날짜 · 지역 · 몇 건 · 급한 건" 한 줄이면 오늘 볼 게 얼마인지 바로 안다.
     var summary = '<p class="feed-summary">' + escapeHtml(t('feed.summary', {
@@ -676,32 +729,31 @@
     if (!items.length) { listEl.innerHTML = summary + '<p class="empty">' + t('feed.filterEmpty') + '</p>'; return; }
 
     var anyAdded = false;
-    var html = items.map(function (it) {
+    var html = items.map(function (it, idx) {
       var left = FeedImport.daysLeft(it.end, today);
+      // 추천 탭 맨 위 3건은 '오늘의 추천'으로 묶어 보여준다 — 다 훑지 않아도 볼 게 생긴다.
+      var lead = '';
+      if (state.feedFilter === 'recommended' && items.length > 3) {
+        if (idx === 0) lead = '<li class="feed-section">' + t('feed.todayPick') + '</li>';
+        if (idx === 3) lead = '<li class="feed-section">' + t('feed.more') + '</li>';
+      }
       var added = !!jobBySourceUrl(it.url);
       if (added) anyAdded = true;
-      var incomeNote = it.incomeBound === 'min' ? t('feed.incomeMin') : it.incomeBound === 'max' ? t('feed.incomeMax') : '';
-      var facts = [];
-      if (it.income) facts.push(t('feed.fact.income', { income: it.income }) + (incomeNote ? ' (' + incomeNote + ')' : ''));
-      var kind = [it.jobType, it.field].filter(Boolean).join(' · ');
-      if (kind) facts.push(kind);
-      var place = shortPlace(it.addr);
-      if (place) facts.push(t('feed.fact.place', { place: place }));
-      if (it.end) facts.push(t('feed.fact.end', { date: shortDate(it.end) }));
       var wageHtml = feedWageHtml(it);
       var action = it.incomeWon === 0
         ? '<span class="feed-unpaid">' + t('feed.unpaid') + '</span>'   // 무급은 점수로 견줄 게 없다
         : '<button type="button" class="feed-add-btn" data-feed-id="' + escapeHtml(it.id) + '"' +
           (added ? ' disabled>' + t('feed.added') : '>' + t('feed.add')) + '</button>';
-      return '<li class="feed-card">' +
+      return lead + '<li class="feed-card' + (it.src === 'alio' ? ' alio' : '') + '">' +
         '<div class="feed-head">' +
           '<span class="feed-dday' + (left <= 3 ? ' urgent' : '') + '">' +
             (left === 0 ? t('feed.ddayToday') : t('feed.dday', { days: left })) + '</span>' +
           '<span class="feed-org">' + escapeHtml(it.org) + '</span>' +
         '</div>' +
         '<p class="feed-title">' + escapeHtml(it.title) + '</p>' +
+        (feedHeadline(it) ? '<p class="feed-headline">' + escapeHtml(feedHeadline(it)) + '</p>' : '') +
+        factsHtml(feedFacts(it)) +
         wageHtml +
-        factsHtml(facts) +
         '<div class="feed-actions">' +
           (it.url ? '<a class="job-source-link" href="' + escapeHtml(it.url) + '" target="_blank" rel="noopener">' + t('home.viewSource') + '</a>' : '') +
           '<span class="feed-btns">' +
